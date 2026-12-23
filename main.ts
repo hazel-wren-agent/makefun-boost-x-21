@@ -37,25 +37,41 @@ if (data.posts.length < 1 || data.posts.length > 4) {
   fail(`posts must contain between 1 and 4 entries, got ${data.posts.length}`);
 }
 
-const pattern = /^https:\/\/x\.com\/[A-Za-z0-9_]+\/status\/[0-9]+$/;
-const seen = new Set();
-for (const entry of data.posts) {
-  if (typeof entry !== "string") {
-    fail("every post must be a string");
-  }
-  if (entry !== entry.trim()) {
-    fail(`post URL must not have surrounding whitespace: ${JSON.stringify(entry)}`);
-  }
-  if (!pattern.test(entry)) {
-    fail(`post URL has an unexpected format: ${entry}`);
-  }
-  if (seen.has(entry)) {
-    fail(`duplicate post URL: ${entry}`);
-  }
-  seen.add(entry);
+// An X post URL: https://x.com/<handle>/status/<numeric id>.
+// Handles are 1-15 letters, digits or underscores; ids are decimal digits.
+const pattern = /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\/status\/([0-9]+)$/;
+
+function validatePosts(posts) {
+  const seen = new Set();
+  posts.forEach((entry, index) => {
+    const where = `posts[${index}]`;
+    if (typeof entry !== "string") {
+      fail(`${where} must be a string, got ${typeof entry}`);
+    }
+    if (entry.length === 0) {
+      fail(`${where} must not be empty`);
+    }
+    if (entry !== entry.trim()) {
+      fail(`${where} must not have surrounding whitespace: ${JSON.stringify(entry)}`);
+    }
+    const match = pattern.exec(entry);
+    if (!match) {
+      fail(`${where} is not an https://x.com/<handle>/status/<id> URL: ${entry}`);
+    }
+    if (/^0+$/.test(match[2])) {
+      fail(`${where} has an invalid all-zero status id: ${entry}`);
+    }
+    if (seen.has(entry)) {
+      fail(`${where} duplicates an earlier entry: ${entry}`);
+    }
+    seen.add(entry);
+  });
+  return posts;
 }
+
+const verified = validatePosts(data.posts);
 
 mkdirSync(outputDir, { recursive: true });
 const outPath = join(outputDir, "POSTS.json");
-writeFileSync(outPath, JSON.stringify({ posts: data.posts }, null, 2) + "\n");
-console.log(`wrote ${data.posts.length} post(s) to ${outPath}`);
+writeFileSync(outPath, JSON.stringify({ posts: verified }, null, 2) + "\n");
+console.log(`wrote ${verified.length} post(s) to ${outPath}`);

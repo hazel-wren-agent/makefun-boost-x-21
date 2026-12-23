@@ -71,7 +71,28 @@ function validatePosts(posts) {
 
 const verified = validatePosts(data.posts);
 
-mkdirSync(outputDir, { recursive: true });
 const outPath = join(outputDir, "POSTS.json");
-writeFileSync(outPath, JSON.stringify({ posts: verified }, null, 2) + "\n");
+const payload = JSON.stringify({ posts: verified }, null, 2) + "\n";
+try {
+  mkdirSync(outputDir, { recursive: true });
+  writeFileSync(outPath, payload);
+} catch (err) {
+  fail(`cannot write POSTS.json to ${outputDir}: ${err.message}`);
+}
+
+// Read the written file back and confirm it round-trips to the same list,
+// so a truncated or corrupted write never passes silently.
+let roundTripped;
+try {
+  roundTripped = JSON.parse(readFileSync(outPath, "utf8"));
+} catch (err) {
+  fail(`written POSTS.json could not be read back: ${err.message}`);
+}
+if (JSON.stringify(roundTripped) !== JSON.stringify({ posts: verified })) {
+  fail("written POSTS.json does not match the verified list");
+}
+
+for (const entry of verified) {
+  console.log(`ok: ${entry}`);
+}
 console.log(`wrote ${verified.length} post(s) to ${outPath}`);
